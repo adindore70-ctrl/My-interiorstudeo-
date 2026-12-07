@@ -1,0 +1,478 @@
+
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Interior Studio</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f1ec;color:#292929;font-family:Arial,sans-serif}
+header{background:#263b35;color:white;text-align:center;padding:24px 10px}
+header h1{margin:0 0 7px;font-size:28px}
+header p{margin:0;color:#ddd}
+main{max-width:850px;margin:auto;padding:12px}
+.panel{background:white;padding:16px;border-radius:14px;margin:13px 0;box-shadow:0 2px 8px #0001}
+h3{margin:3px 0 14px}
+select,button,input{font-size:15px;border-radius:8px;padding:11px}
+select{width:100%;border:1px solid #ccc;background:white}
+button{background:#263b35;color:white;border:0;margin:3px;cursor:pointer}
+button:active{opacity:.7}
+.uploads,.actions{display:flex;gap:8px;flex-wrap:wrap}
+.uploads button{flex:1}
+#editor{background:#eee;border-radius:10px;overflow:hidden;min-height:130px}
+canvas{width:100%;display:block;touch-action:none}
+.colors{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.swatch{height:42px;border-radius:8px;border:2px solid #ddd;cursor:pointer}
+.swatch.selected{outline:3px solid #263b35;outline-offset:2px}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
+.row input[type=range]{flex:1;min-width:100px}
+#customColor{width:60px;height:42px;padding:2px}
+.small{font-size:13px;color:#666;line-height:1.7}
+#status{font-size:13px;color:#28704d;line-height:1.6}
+footer{text-align:center;padding:20px;color:#777}
+</style>
+</head>
+<body>
+
+<header>
+<h1>🏡 Interior Studio</h1>
+<p>Design Your Dream Space</p>
+<p>Interior • Exterior • Furniture • Kitchen</p>
+</header>
+
+<main>
+
+<div class="panel">
+<h3>1. Select Design Category</h3>
+<select id="category">
+<option value="room">Room Interior Design</option>
+<option value="exterior">House Exterior Design</option>
+<option value="furniture">Furniture Design</option>
+<option value="kitchen">Kitchen Trolley Design</option>
+</select>
+</div>
+
+<div class="panel">
+<h3>2. Upload Your Photo</h3>
+<div class="uploads">
+<button onclick="document.getElementById('camera').click()">📷 Camera</button>
+<button onclick="document.getElementById('gallery').click()">🖼️ Gallery</button>
+</div>
+<input id="camera" type="file" accept="image/*" capture="environment" hidden>
+<input id="gallery" type="file" accept="image/*" hidden>
+<p class="small">अपने कमरे, घर, फर्नीचर या किचन की फोटो चुनें।</p>
+</div>
+
+<div class="panel">
+<h3>3. Select Area</h3>
+<select id="surface"></select>
+<p class="small">जिस हिस्से का रंग बदलना है, उसे चुनें और फोटो पर ब्रश चलाकर मार्क करें।</p>
+</div>
+
+<div class="panel">
+<h3>4. Photo Design Studio</h3>
+<div id="editor">
+<canvas id="canvas"></canvas>
+</div>
+<p id="status">पहले फोटो अपलोड करें।</p>
+<div class="row">
+<label>Brush Size</label>
+<input type="range" id="brush" min="5" max="120" value="35">
+<span id="brushValue">35</span>
+</div>
+<div class="actions">
+<button onclick="undo()">↶ Undo</button>
+<button onclick="clearArea()">Clear Area</button>
+<button onclick="resetAll()">Reset All</button>
+<button onclick="toggleBefore()">Before / After</button>
+</div>
+</div>
+
+<div class="panel">
+<h3>5. Color Combinations & Shades</h3>
+<div class="colors" id="colors"></div>
+<div class="row">
+<label>Custom Color</label>
+<input type="color" id="customColor" value="#d8c4a8">
+<button onclick="applyCustom()">Apply Color</button>
+</div>
+<p class="small">किसी भी रंग पर क्लिक करने से मार्क किए हुए हिस्से का रंग बदल जाएगा।</p>
+</div>
+
+<div class="panel">
+<h3>6. Download Your Design</h3>
+<button onclick="downloadDesign()">⬇ Download Design</button>
+<button onclick="downloadOriginal()">Download Original</button>
+</div>
+
+<div class="panel">
+<h3>7. How to Use</h3>
+<p class="small">
+1. Camera या Gallery से फोटो अपलोड करें।<br>
+2. Interior, Exterior, Furniture या Kitchen चुनें।<br>
+3. Wall, Sofa, Bed, Wardrobe या Trolley चुनें।<br>
+4. ब्रश से फोटो पर उस हिस्से को मार्क करें।<br>
+5. अपनी पसंद का Color Combination चुनें।<br>
+6. रंग बदलें, Undo करें और डिजाइन डाउनलोड करें।
+</p>
+</div>
+
+</main>
+
+<footer>Interior Studio © 2026</footer>
+
+<script>
+const canvas=document.getElementById("canvas");
+const ctx=canvas.getContext("2d");
+const category=document.getElementById("category");
+const surface=document.getElementById("surface");
+const colors=document.getElementById("colors");
+const statusText=document.getElementById("status");
+const customColor=document.getElementById("customColor");
+
+let photo=new Image();
+let hasPhoto=false;
+let painting=false;
+let showBefore=false;
+let currentColor="#d8c4a8";
+let masks={};
+let shades={};
+let history=[];
+let selected="wall";
+
+const palettes={
+room:[
+"#ffffff","#f5f0e6","#d8c4a8","#c5b5a0",
+"#b5c9b0","#9daebc","#e6b8a2","#d5c6e0",
+"#b2a18e","#e5d7c3","#a8b8a0","#8d9b8c",
+"#f2d49b","#c7a9a0","#e2e2dc","#b6a7a1",
+"#e8d8b9","#a6b8c5"
+],
+exterior:[
+"#ffffff","#eee5d5","#d6c1a5","#b9a18a",
+"#9eaa9b","#d9d0c0","#a7b7c8","#c3a18b",
+"#d7b45d","#87978c","#e7ddd0","#a9a9a0",
+"#d3c1aa","#596d66","#b8a4a0","#d9bfa0"
+],
+furniture:[
+"#ffffff","#f5eee2","#d9c3a5","#81786e",
+"#263b35","#849a8b","#a8b6c4","#b8a0a0",
+"#d4aa65","#c4c4c0","#343a40","#e4d5c3",
+"#b6a18b","#e7d9c5","#60766d","#d2c0a8"
+],
+kitchen:[
+"#ffffff","#f5eee2","#d9c3a5","#81786e",
+"#263b35","#849a8b","#a8b6c4","#b8a0a0",
+"#d4aa65","#c4c4c0","#343a40","#e4d5c3",
+"#b6a18b","#e7d9c5","#60766d","#d2c0a8"
+]
+};
+
+const surfaces={
+room:[
+["wall","दीवार (Wall)"],
+["ceiling","छत (Ceiling)"],
+["floor","फर्श (Floor)"],
+["door","दरवाजा (Door)"],
+["window","खिड़की (Window)"]
+],
+exterior:[
+["wall","बाहरी दीवार (Exterior Wall)"],
+["gate","गेट (Gate)"],
+["balcony","बालकनी (Balcony)"],
+["door","मुख्य दरवाजा (Main Door)"],
+["boundary","बाउंड्री वॉल (Boundary Wall)"],
+["roof","छत (Roof)"]
+],
+furniture:[
+["sofa","सोफा (Sofa)"],
+["bed","बेड (Bed)"],
+["wardrobe","अलमारी (Wardrobe)"],
+["tv","टीवी यूनिट (TV Unit)"],
+["table","टेबल (Table)"],
+["chair","कुर्सी (Chair)"],
+["cabinet","कैबिनेट (Cabinet)"]
+],
+kitchen:[
+["upper","ऊपरी ट्रॉली (Upper Trolley)"],
+["lower","निचली ट्रॉली (Lower Trolley)"],
+["counter","किचन काउंटर (Counter)"],
+["wall","किचन दीवार (Wall)"],
+["shelf","शेल्फ (Shelf)"]
+]
+};
+
+function updateSurfaces(){
+ surface.innerHTML="";
+ surfaces[category.value].forEach(item=>{
+  const option=document.createElement("option");
+  option.value=item[0];
+  option.textContent=item[1];
+  surface.appendChild(option);
+ });
+ selected=surface.value;
+ drawPalette();
+}
+
+function drawPalette(){
+ colors.innerHTML="";
+ palettes[category.value].forEach(color=>{
+  const div=document.createElement("div");
+  div.className="swatch";
+  div.style.background=color;
+  div.title=color;
+  div.onclick=()=>{
+   currentColor=color;
+   customColor.value=color;
+   document.querySelectorAll(".swatch").forEach(s=>s.classList.remove("selected"));
+   div.classList.add("selected");
+   applyColor();
+  };
+  colors.appendChild(div);
+ });
+}
+
+category.onchange=updateSurfaces;
+surface.onchange=()=>selected=surface.value;
+
+document.getElementById("brush").oninput=e=>{
+ document.getElementById("brushValue").textContent=e.target.value;
+};
+
+function makeMasks(){
+ masks={};
+ shades={};
+ Object.values(surfaces).flat().forEach(item=>{
+  const m=document.createElement("canvas");
+  m.width=canvas.width;
+  m.height=canvas.height;
+  masks[item[0]]=m;
+  shades[item[0]]="#d8c4a8";
+ });
+}
+
+function loadPhoto(file){
+ if(!file)return;
+ if(!file.type.startsWith("image/")){
+  alert("कृपया फोटो चुनें");
+  return;
+ }
+ const url=URL.createObjectURL(file);
+ photo.onload=()=>{
+  const scale=Math.min(1,1600/Math.max(photo.width,photo.height));
+  canvas.width=Math.round(photo.width*scale);
+  canvas.height=Math.round(photo.height*scale);
+  makeMasks();
+  history=[];
+  hasPhoto=true;
+  showBefore=false;
+  render();
+  statusText.textContent="फोटो तैयार है। अब Area चुनकर ब्रश चलाएँ।";
+  URL.revokeObjectURL(url);
+ };
+ photo.onerror=()=>{
+  alert("फोटो नहीं खुल पाई। दूसरी फोटो चुनें।");
+  URL.revokeObjectURL(url);
+ };
+ photo.src=url;
+}
+
+document.getElementById("camera").onchange=e=>loadPhoto(e.target.files[0]);
+document.getElementById("gallery").onchange=e=>loadPhoto(e.target.files[0]);
+
+function snapshot(){
+ if(!hasPhoto)return;
+ const data={shades:{...shades},masks:{}};
+ Object.keys(masks).forEach(key=>{
+  data.masks[key]=masks[key].getContext("2d").getImageData(
+   0,0,canvas.width,canvas.height
+  );
+ });
+ history.push(data);
+ if(history.length>15)history.shift();
+}
+
+function render(){
+ if(!hasPhoto)return;
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+ ctx.drawImage(photo,0,0,canvas.width,canvas.height);
+ if(showBefore)return;
+
+ Object.keys(masks).forEach(key=>{
+  const temp=document.createElement("canvas");
+  temp.width=canvas.width;
+  temp.height=canvas.height;
+  const t=temp.getContext("2d");
+
+  t.fillStyle=shades[key]||"#d8c4a8";
+  t.fillRect(0,0,temp.width,temp.height);
+  t.globalCompositeOperation="destination-in";
+  t.drawImage(masks[key],0,0);
+
+  ctx.save();
+  ctx.globalAlpha=0.68;
+  ctx.drawImage(temp,0,0);
+  ctx.restore();
+ });
+}
+
+function getPoint(e){
+ const r=canvas.getBoundingClientRect();
+ return {
+  x:(e.clientX-r.left)*canvas.width/r.width,
+  y:(e.clientY-r.top)*canvas.height/r.height
+ };
+}
+
+canvas.onpointerdown=e=>{
+ if(!hasPhoto||showBefore)return;
+ if(!masks[selected])return;
+
+ snapshot();
+ painting=true;
+ canvas.setPointerCapture(e.pointerId);
+
+ const p=getPoint(e);
+ const m=masks[selected].getContext("2d");
+ const size=Number(document.getElementById("brush").value)
+ *canvas.width/canvas.getBoundingClientRect().width;
+
+ m.fillStyle="white";
+ m.beginPath();
+ m.arc(p.x,p.y,size/2,0,Math.PI*2);
+ m.fill();
+
+ m.beginPath();
+ m.moveTo(p.x,p.y);
+ render();
+};
+
+canvas.onpointermove=e=>{
+ if(!painting)return;
+ const p=getPoint(e);
+ const m=masks[selected].getContext("2d");
+ m.lineTo(p.x,p.y);
+ m.strokeStyle="white";
+ m.lineCap="round";
+ m.lineJoin="round";
+ m.lineWidth=Number(document.getElementById("brush").value)
+ *canvas.width/canvas.getBoundingClientRect().width;
+ m.stroke();
+ render();
+};
+
+function stopPaint(){
+ if(!painting)return;
+ painting=false;
+ render();
+}
+canvas.onpointerup=stopPaint;
+canvas.onpointercancel=stopPaint;
+
+function applyColor(){
+ if(!hasPhoto){
+  statusText.textContent="पहले फोटो अपलोड करें।";
+  return;
+ }
+ if(!masks[selected])return;
+
+ const pixels=masks[selected].getContext("2d").getImageData(
+  0,0,canvas.width,canvas.height
+ ).data;
+
+ let marked=false;
+ for(let i=3;i<pixels.length;i+=4){
+  if(pixels[i]>0){marked=true;break;}
+ }
+ if(!marked){
+  statusText.textContent="पहले ब्रश से हिस्सा मार्क करें, फिर रंग चुनें।";
+  return;
+ }
+
+ snapshot();
+ shades[selected]=currentColor;
+ showBefore=false;
+ render();
+ statusText.textContent="आपके चुने हुए हिस्से का रंग बदल गया!";
+}
+
+function applyCustom(){
+ currentColor=customColor.value;
+ applyColor();
+}
+
+function undo(){
+ if(!history.length)return;
+ const old=history.pop();
+ shades={...old.shades};
+ Object.keys(old.masks).forEach(key=>{
+  masks[key].getContext("2d").putImageData(old.masks[key],0,0);
+ });
+ showBefore=false;
+ render();
+ statusText.textContent="पिछला बदलाव वापस हो गया।";
+}
+
+function clearArea(){
+ if(!hasPhoto)return;
+ snapshot();
+ masks[selected].getContext("2d").clearRect(
+  0,0,canvas.width,canvas.height
+ );
+ showBefore=false;
+ render();
+ statusText.textContent="चुना हुआ हिस्सा साफ हो गया।";
+}
+
+function resetAll(){
+ if(!hasPhoto)return;
+ snapshot();
+ Object.keys(masks).forEach(key=>{
+  masks[key].getContext("2d").clearRect(
+   0,0,canvas.width,canvas.height
+  );
+ });
+ showBefore=false;
+ render();
+ statusText.textContent="सभी बदलाव रीसेट हो गए।";
+}
+
+function toggleBefore(){
+ if(!hasPhoto)return;
+ showBefore=!showBefore;
+ render();
+ statusText.textContent=showBefore?"Original Photo":"Designed Photo";
+}
+
+function downloadDesign(){
+ if(!hasPhoto){
+  alert("पहले फोटो अपलोड करें");
+  return;
+ }
+ const old=showBefore;
+ showBefore=false;
+ render();
+ const a=document.createElement("a");
+ a.download="Interior-Studio-Design.png";
+ a.href=canvas.toDataURL("image/png");
+ a.click();
+ showBefore=old;
+ render();
+}
+
+function downloadOriginal(){
+ if(!hasPhoto){
+  alert("पहले फोटो अपलोड करें");
+  return;
+ }
+ const a=document.createElement("a");
+ a.download="Original-Photo.png";
+ a.href=photo.src;
+ a.click();
+}
+
+updateSurfaces();
+</script>
+</body>
+</html>
